@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Newest easy-fight (All-in-one version)
 // @namespace   seintz.torn.easy-fight
-// @version     2.6
+// @version     2.8
 // @description move start fight, outcome and continue buttons for easy click. Includes All-in-One and specific weapon options.
 // @author      seintz [2460991], Finaly [2060206], Anxiety [2149726], Brother [2590792]
 // @license     GNU GPLv3
@@ -48,11 +48,58 @@
         return v;
     }
 
+    // ---- where the Continue button takes you. 'default' leaves Torn's own behaviour alone.
+    const targetId = (new URLSearchParams(location.search).get('user2ID') || '').replace(/\D/g, '');
+    const DESTINATIONS = [
+        ['default', "Torn's default"],
+        ['profile', "Target's profile"],
+        ['targets', 'Targets list', '/page.php?sid=list&type=targets'],
+        ['enemies', 'Enemies list', '/page.php?sid=list&type=enemies'],
+        ['faction', 'My faction', '/factions.php?step=your'],
+        ['war', 'Ranked war', '/factions.php?step=your#/war/rank'],
+        ['home', 'Home', '/index.php'],
+        ['hospital', 'Hospital', '/hospitalview.php'],
+        ['gym', 'Gym', '/gym.php'],
+        ['items', 'Items', '/item.php'],
+        ['custom', 'Custom URL'],
+    ];
+
+    // Only torn.com pages are allowed as a custom destination.
+    function tornUrl(text) {
+        if (!text.trim()) return null;
+        try {
+            const u = new URL(text.trim(), 'https://www.torn.com/');
+            return u.protocol === 'https:' && u.hostname === 'www.torn.com' ? u.href : null;
+        } catch (e) { return null; }
+    }
+
+    // null means "let Torn handle it".
+    function continueUrl() {
+        if (settings.after === 'custom') return tornUrl(settings.customUrl);
+        if (settings.after === 'profile') return targetId ? tornUrl('/profiles.php?XID=' + targetId) : null;
+        const dest = DESTINATIONS.find((d) => d[0] === settings.after);
+        return dest && dest[2] ? tornUrl(dest[2]) : null;
+    }
+
+    // Capture phase on document runs before Torn's own click handler. Your click is
+    // still the only thing that triggers the navigation.
+    function onClick(event) {
+        const btn = event.target.closest && event.target.closest(CONTAINER + ' > button');
+        if (!btn || (btn.textContent || '').trim().toLowerCase() !== 'continue') return;
+        const url = continueUrl();
+        if (!url) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        location.assign(url);
+    }
+
     const isPhone = window.innerWidth <= 600;
     const settings = {
         outcome: pick('outcome', 'leave', ['leave', 'mug', 'hosp']),
         weapon: pick('defaultWeapon', 'all', ['all', 'primary', 'secondary', 'melee']),
         useTemp: pick('useTemp', true),
+        after: pick('afterContinue', 'default', DESTINATIONS.map((d) => d[0])),
+        customUrl: pick('customUrl', ''),
         collapsed: pick('panelCollapsed', isPhone), // start folded up on phones
     };
 
@@ -89,6 +136,14 @@
             ${rule(2)}
             @media (max-width: 1000px) { ${rule(1)} }
             @media (max-width: 600px)  { ${rule(0)} }
+            /* hide the empty popup left behind once its button has moved; its text still shows.
+               Separate rules so one unsupported selector can't drop the other. */
+            [class*="dialog___"]:has(button.${MOVED}) {
+                background: transparent !important; border-color: transparent !important; box-shadow: none !important;
+            }
+            div:has(> ${CONTAINER} > button.${MOVED}) {
+                background: transparent !important; border-color: transparent !important; box-shadow: none !important;
+            }
             [class*="playerWindow___"] { overflow: visible !important; }
             [class*="modelWrap___"] { visibility: visible !important; width: 322px !important; }
         `;
@@ -161,6 +216,12 @@
                     <option value="melee">Melee</option>
                 </select>
             </div>
+            <div style="margin-bottom: 10px;">
+                <label for="afterSelect" style="display: block; margin-bottom: 5px;">After Continue:</label>
+                <select id="afterSelect" style="width: 100%; padding: 5px;"></select>
+                <input type="text" id="customUrlInput" placeholder="torn.com link" style="width: 100%; box-sizing: border-box; padding: 5px; margin-top: 5px;">
+                <div id="customUrlNote" style="color: #f88; margin-top: 3px;">Not a torn.com link, using default.</div>
+            </div>
             <div>
                 <label for="useTempCheckbox" style="display: flex; align-items: center;">
                     <input type="checkbox" id="useTempCheckbox" style="margin-right: 5px;"> Use Temporary
@@ -186,6 +247,29 @@
         const outcomeSel = ui.querySelector('#outcomeSelect');
         const weaponSel = ui.querySelector('#weaponSelect');
         const tempBox = ui.querySelector('#useTempCheckbox');
+        const afterSel = ui.querySelector('#afterSelect');
+        const customInput = ui.querySelector('#customUrlInput');
+        const customNote = ui.querySelector('#customUrlNote');
+        DESTINATIONS.forEach(([value, label]) => afterSel.add(new Option(label, value)));
+        afterSel.value = settings.after;
+        customInput.value = settings.customUrl;
+        const renderCustom = () => {
+            const custom = settings.after === 'custom';
+            customInput.style.display = custom ? '' : 'none';
+            customNote.style.display = custom && settings.customUrl.trim() && !tornUrl(settings.customUrl) ? '' : 'none';
+        };
+        renderCustom();
+        afterSel.addEventListener('change', () => {
+            settings.after = afterSel.value;
+            store.set('afterContinue', settings.after);
+            renderCustom();
+        });
+        customInput.addEventListener('input', () => {
+            settings.customUrl = customInput.value;
+            store.set('customUrl', settings.customUrl);
+            renderCustom();
+        });
+
         outcomeSel.value = settings.outcome;
         weaponSel.value = settings.weapon;
         tempBox.checked = settings.useTemp;
@@ -213,6 +297,7 @@
         applyStyle();
         injectUI();
         processButtons();
+        document.addEventListener('click', onClick, true);
         new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true, characterData: true });
     }
 
