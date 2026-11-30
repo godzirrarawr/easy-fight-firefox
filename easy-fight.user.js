@@ -1,7 +1,9 @@
 // ==UserScript==
 // @name        Newest easy-fight (All-in-one version)
 // @namespace   seintz.torn.easy-fight
-// @version     2.8
+// @version     2.9
+// @updateURL   https://raw.githubusercontent.com/godzirrarawr/easy-fight-firefox/main/easy-fight.user.js
+// @downloadURL https://raw.githubusercontent.com/godzirrarawr/easy-fight-firefox/main/easy-fight.user.js
 // @description move start fight, outcome and continue buttons for easy click. Includes All-in-One and specific weapon options.
 // @author      seintz [2460991], Finaly [2060206], Anxiety [2149726], Brother [2590792]
 // @license     GNU GPLv3

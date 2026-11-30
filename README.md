@@ -21,6 +21,7 @@ Changes in this version:
 ## Install
 Open `easy-fight.user.js` in Tampermonkey/Violentmonkey (or paste it into a new
 script in the editor) and save.
+Tampermonkey then picks up new versions from this repo by itself.
 
 **TornPDA:** Settings → Advanced browser settings → Manage scripts → **+**, paste the
 whole script, and save. It picks up the `@match` lines, so it runs on attack pages.
