@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Newest easy-fight (All-in-one version)
 // @namespace   seintz.torn.easy-fight
-// @version     2.9
+// @version     2.10
 // @updateURL   https://raw.githubusercontent.com/godzirrarawr/easy-fight-firefox/main/easy-fight.user.js
 // @downloadURL https://raw.githubusercontent.com/godzirrarawr/easy-fight-firefox/main/easy-fight.user.js
 // @description move start fight, outcome and continue buttons for easy click. Includes All-in-One and specific weapon options.
@@ -147,7 +147,11 @@
                 background: transparent !important; border-color: transparent !important; box-shadow: none !important;
             }
             [class*="playerWindow___"] { overflow: visible !important; }
-            [class*="modelWrap___"] { visibility: visible !important; width: 322px !important; }
+            /* Desktop/tablet only: on a phone a fixed 322px model squeezes the weapon
+               column to a sliver and covers it (seen in TornPDA). */
+            @media (min-width: 601px) {
+                [class*="modelWrap___"] { visibility: visible !important; width: 322px !important; }
+            }
         `;
     }
 
