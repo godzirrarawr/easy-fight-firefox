@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        Newest easy-fight (All-in-one version)
 // @namespace   seintz.torn.easy-fight
-// @version     2.10
+// @version     2.11
 // @updateURL   https://raw.githubusercontent.com/godzirrarawr/easy-fight-firefox/main/easy-fight.user.js
 // @downloadURL https://raw.githubusercontent.com/godzirrarawr/easy-fight-firefox/main/easy-fight.user.js
 // @description move start fight, outcome and continue buttons for easy click. Includes All-in-One and specific weapon options.
@@ -134,10 +134,19 @@
             position: absolute !important; left: ${left[i]}; top: ${top[i]};
             height: ${height[i]}; width: 120px; z-index: 10; ${extra}
         }`;
+        // Phones (<=600px, e.g. TornPDA) don't get these layout overrides at all: forcing the
+        // player windows to overflow lets the target's window cover your weapons. There the
+        // button is placed over the real weapon slots by placeOnPhone() instead.
         return `
-            ${rule(2)}
-            @media (max-width: 1000px) { ${rule(1)} }
-            @media (max-width: 600px)  { ${rule(0)} }
+            @media (min-width: 601px) {
+                ${rule(2)}
+                [class*="playerWindow___"] { overflow: visible !important; }
+                [class*="modelWrap___"] { visibility: visible !important; width: 322px !important; }
+            }
+            @media (min-width: 601px) and (max-width: 1000px) { ${rule(1)} }
+            @media (max-width: 600px) {
+                ${CONTAINER} > button.${MOVED} { z-index: 1000; ${extra} }
+            }
             /* hide the empty popup left behind once its button has moved; its text still shows.
                Separate rules so one unsupported selector can't drop the other. */
             [class*="dialog___"]:has(button.${MOVED}) {
@@ -145,12 +154,6 @@
             }
             div:has(> ${CONTAINER} > button.${MOVED}) {
                 background: transparent !important; border-color: transparent !important; box-shadow: none !important;
-            }
-            [class*="playerWindow___"] { overflow: visible !important; }
-            /* Desktop/tablet only: on a phone a fixed 322px model squeezes the weapon
-               column to a sliver and covers it (seen in TornPDA). */
-            @media (min-width: 601px) {
-                [class*="modelWrap___"] { visibility: visible !important; width: 322px !important; }
             }
         `;
     }
@@ -182,12 +185,46 @@
         });
     }
 
+    // ---- phones: put the moved button exactly over your own weapon slots.
+    const phoneQuery = window.matchMedia('(max-width: 600px)');
+    const PLACED = ['position', 'left', 'top', 'width', 'height'];
+
+    function weaponRect() {
+        const ids = settings.weapon === 'all' ? ['weapon_main', 'weapon_second', 'weapon_melee']
+            : settings.useTemp ? ['weapon_temp']
+            : [{ primary: 'weapon_main', secondary: 'weapon_second', melee: 'weapon_melee' }[settings.weapon]];
+        const rects = ids.map((id) => document.getElementById(id))
+            .filter(Boolean).map((el) => el.getBoundingClientRect())
+            .filter((r) => r.width > 0 && r.height > 0);
+        if (!rects.length) return null;
+        const left = Math.min(...rects.map((r) => r.left));
+        const top = Math.min(...rects.map((r) => r.top));
+        return { left, top,
+                 width: Math.max(...rects.map((r) => r.right)) - left,
+                 height: Math.max(...rects.map((r) => r.bottom)) - top };
+    }
+
+    function placeOnPhone() {
+        document.querySelectorAll(`${CONTAINER} > button`).forEach((btn) => {
+            const r = phoneQuery.matches && btn.classList.contains(MOVED) ? weaponRect() : null;
+            if (!r) { // not a phone, not moved, or no weapon slots found: leave it where Torn put it
+                PLACED.forEach((p) => btn.style.removeProperty(p));
+                return;
+            }
+            btn.style.setProperty('position', 'fixed', 'important');
+            btn.style.setProperty('left', r.left + 'px', 'important');
+            btn.style.setProperty('top', r.top + 'px', 'important');
+            btn.style.setProperty('width', r.width + 'px', 'important');
+            btn.style.setProperty('height', r.height + 'px', 'important');
+        });
+    }
+
     // Coalesce bursts of DOM mutations into one pass per animation frame.
     let queued = false;
     function schedule() {
         if (queued) return;
         queued = true;
-        requestAnimationFrame(() => { queued = false; processButtons(); });
+        requestAnimationFrame(() => { queued = false; processButtons(); placeOnPhone(); });
     }
 
     function resetButtons() {
@@ -234,6 +271,8 @@
                 </label>
             </div>
             </div>`;
+        // On phones the top-left corner is over your weapon slots; use the top-right instead.
+        if (phoneQuery.matches) { ui.style.left = 'auto'; ui.style.right = '6px'; ui.style.top = '58px'; }
         document.body.appendChild(ui);
 
         // Tap the header to fold the panel away (it covers a lot of a phone screen).
@@ -289,11 +328,13 @@
             settings.weapon = weaponSel.value;
             store.set('defaultWeapon', settings.weapon);
             applyStyle();
+            schedule();
         });
         tempBox.addEventListener('change', () => {
             settings.useTemp = tempBox.checked;
             store.set('useTemp', settings.useTemp);
             applyStyle();
+            schedule();
         });
     }
 
@@ -303,8 +344,12 @@
         applyStyle();
         injectUI();
         processButtons();
+        placeOnPhone();
         document.addEventListener('click', onClick, true);
         new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true, characterData: true });
+        // the phone placement uses screen coordinates, so redo it when the page moves
+        window.addEventListener('scroll', schedule, { passive: true });
+        window.addEventListener('resize', schedule, { passive: true });
     }
 
     if (document.body) start();
